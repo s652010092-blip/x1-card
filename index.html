@@ -159,6 +159,36 @@
       return btoa(s);
     }
 
+
+    // The personal addition is bound to the private v4 content, available after unlock.
+    function privateSection(js) {
+      const section = js.match(/const DEFAULT_SC\s*=[\s\S]+?const ORACLE_DECK\s*=/);
+      if (!section) throw new Error('Unsupported bundle');
+      return new TextEncoder().encode(section[0].replace(/\s+/g, ''));
+    }
+    async function addReminder(js) {
+      const target = document.getElementById('scDisplay');
+      const toggle = document.getElementById('stealthBtn');
+      if (!target || !toggle || document.getElementById('selfReminder')) return;
+      const source = await crypto.subtle.importKey('raw', privateSection(js), 'HKDF', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey({
+        name: 'HKDF', hash: 'SHA-256', salt: b64ToBytes('pu3v9Md8YPn0kNltUurPNhxtS3JUlRYZKn9rEn3tjvU='),
+        info: new TextEncoder().encode('x1-card/reminder/v1')
+      }, source, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      const decoded = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: b64ToBytes('zcA8ARMmOxmI2up9') },
+        key, b64ToBytes('C0Ilbzt0GyjFacpk8XGkajMzgPmWFZD5D030q0Db14+MUdJPb7uv2kL1Qw1FRveakyYtcel4xCdSCVZp9IxzXdVTecSelprVDk2wjkerT/GMdrIXmpDUwEZrxHTakJ8QK8G1KJTnw16RTENnOpp5RCYeiMn3zsz1gdHkheSHXYUMkDhTVKLlxjgbr1kTPvPMjw==')
+      );
+      const note = document.createElement('p');
+      note.id = 'selfReminder';
+      note.className = 'hero-reminder';
+      note.textContent = new TextDecoder().decode(decoded);
+      const sync = () => { note.hidden = toggle.classList.contains('active'); };
+      sync();
+      target.after(note);
+      new MutationObserver(sync).observe(toggle, { attributes: true, attributeFilter: ['class'] });
+    }
+
     async function mountAppWithKey(aesKey, saveKey) {
       const plainBuf = await crypto.subtle.decrypt(
         { name: "AES-GCM", iv: b64ToBytes(ENC_IV) },
@@ -173,12 +203,13 @@
       }
       const payload = JSON.parse(new TextDecoder().decode(plainBuf));
       const st = document.createElement("style");
-      st.textContent = payload.css;
+      st.textContent = payload.css + "\n    .hero-reminder {\n      margin: 0 0 16px;\n      padding-left: 12px;\n      border-left: 2px solid var(--rose-500);\n      font-size: 15px;\n      line-height: 1.7;\n      color: var(--ink-700);\n      text-wrap: pretty;\n    }";
       document.head.appendChild(st);
       const ls = document.getElementById("lockStyle");
       if (ls) ls.remove();
       document.body.innerHTML = payload.html;
       new Function(payload.js)();
+      addReminder(payload.js).catch(() => console.warn("Card reminder unavailable."));
     }
 
     async function tryAutoUnlock() {
