@@ -1,11 +1,12 @@
-const CACHE_NAME = 'x1-pink-card-enc-v6';
+const CACHE_NAME = 'x1-pink-card-enc-v7';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
-  './apple-touch-icon.png'
+  './apple-touch-icon.png',
+  './waltz.mp3'
 ];
 
 self.addEventListener('install', (event) => {
